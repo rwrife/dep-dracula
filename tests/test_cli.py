@@ -5,6 +5,12 @@ import subprocess
 import sys
 
 
+def _venv_executable(venv_dir: Path, name: str) -> Path:
+    if sys.platform == "win32":
+        return venv_dir / "Scripts" / f"{name}.exe"
+    return venv_dir / "bin" / name
+
+
 def _write_fixture_project(project_root: Path) -> None:
     project_root.mkdir()
 
@@ -63,6 +69,42 @@ def test_cli_scan_outputs_grouped_human_report(tmp_path: Path) -> None:
     assert "Phantom dependencies (imported, never declared) (1):" in completed.stdout
     assert "  - httpx" in completed.stdout
     assert "Healthy dependencies (declared and used) (2):" in completed.stdout
+    assert "Summary: 1 unused, 1 phantom, 2 healthy." in completed.stdout
+
+
+def test_console_script_scan_works_from_installed_entrypoint(tmp_path: Path) -> None:
+    project_root = tmp_path / "fixture"
+    _write_fixture_project(project_root)
+
+    repo_root = Path(__file__).resolve().parents[1]
+    venv_dir = tmp_path / "runner-venv"
+
+    subprocess.run(
+        [sys.executable, "-m", "venv", str(venv_dir)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    runner_python = _venv_executable(venv_dir, "python")
+    dep_dracula_bin = _venv_executable(venv_dir, "dep-dracula")
+
+    subprocess.run(
+        [str(runner_python), "-m", "pip", "install", "-e", str(repo_root)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    completed = subprocess.run(
+        [str(dep_dracula_bin), "scan", str(project_root)],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert completed.returncode == 0
+    assert "Detected manifests: requirements.txt, pyproject.toml" in completed.stdout
     assert "Summary: 1 unused, 1 phantom, 2 healthy." in completed.stdout
 
 
