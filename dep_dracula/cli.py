@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -66,6 +67,19 @@ def format_human_report(result: ScanResult) -> str:
     return "\n".join(lines)
 
 
+def format_json_report(result: ScanResult) -> str:
+    """Render scan output as machine-readable JSON."""
+    diff = result["diff"]
+    payload = {
+        "project_root": str(result["project_root"]),
+        "manifests": [str(path) for path in result["manifests"]],
+        "unused": diff["unused"],
+        "phantom": diff["phantom"],
+        "healthy": diff["healthy"],
+    }
+    return json.dumps(payload, indent=2, sort_keys=True)
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="dep-dracula")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -79,6 +93,16 @@ def _build_parser() -> argparse.ArgumentParser:
         nargs="?",
         default=".",
         help="project path to scan (default: current directory)",
+    )
+    scan_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="emit machine-readable JSON",
+    )
+    scan_parser.add_argument(
+        "--ci",
+        action="store_true",
+        help="exit with code 1 when unused or phantom dependencies are found",
     )
 
     return parser
@@ -98,7 +122,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
 
-    print(format_human_report(result))
+    if args.json:
+        print(format_json_report(result))
+    else:
+        print(format_human_report(result))
+
+    has_findings = bool(result["diff"]["unused"] or result["diff"]["phantom"])
+    if args.ci and has_findings:
+        return 1
+
     return 0
 
 
