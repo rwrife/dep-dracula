@@ -83,7 +83,7 @@ Summary: 2 unused, 1 phantom, 41 healthy.
 ```
 
 ```yaml
-# .github/workflows/deps.yml — CI gate example
+# .github/workflows/deps.yml — CI gate example with machine-readable output
 name: dep-audit
 on: [pull_request]
 jobs:
@@ -92,7 +92,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pipx install dep-dracula
-      - run: dep-dracula scan . --ci
+      - name: Generate dependency report (JSON)
+        run: dep-dracula scan . --json > dep-dracula-report.json
+      - name: Fail build if unused/phantom deps are found
+        run: dep-dracula scan . --ci
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dep-dracula-report
+          path: dep-dracula-report.json
 ```
 
 ## Current Status / Next Milestones
